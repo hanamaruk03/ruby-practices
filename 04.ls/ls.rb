@@ -10,7 +10,7 @@ BYTE_ARRAY = 4
 BLOCK_SIZE = 4096
 KB_PER_BLOCK = 4
 
-AUTHORITY = {
+PERMISSION = {
   '000' => '---',
   '001' => '--x',
   '010' => '-w-',
@@ -48,7 +48,7 @@ end
 def build_file_entries(file_list)
   file_list.map do |file|
     {
-      type_and_authority: entry_type(file) + change_mode_to_permission(file.stat.mode),
+      type_and_permission: entry_type(file) + change_mode_to_permission(file.stat.mode),
       nlink: file.stat.nlink,
       owner_name: Etc.getpwuid(file.stat.uid).name,
       group_name: Etc.getgrgid(file.stat.gid).name,
@@ -80,7 +80,7 @@ def count_total_blocks(entries)
 end
 
 def change_mode_to_permission(mode)
-  mode.to_s(2)[-9..].gsub(/.{1,3}/, AUTHORITY)
+  mode.to_s(2)[-9..].gsub(/.{1,3}/, PERMISSION)
 end
 
 def entry_type(entry)
