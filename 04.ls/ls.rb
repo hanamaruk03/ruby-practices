@@ -23,58 +23,58 @@ PERMISSION = {
 
 def main
   options = ARGV.getopts('a', 'r', 'l')
-  file_list = glob_list(options)
+  pathnames = glob_pathnames(options)
 
   if options['l']
-    entries = build_file_entries(file_list)
-    total_blocks = count_total_blocks(entries)
+    file_details = build_file_details(pathnames)
+    total_blocks = count_total_blocks(file_details)
     puts "total #{total_blocks}"
 
-    print_grid(format_entries(entries), ' ')
+    print_grid(format_file_details(file_details), ' ')
   else
-    entries = file_list.map { |file| file.basename.to_s }
+    entries = pathnames.map { |pathname| pathname.basename.to_s }
     rows = build_horizontal_rows(entries).transpose
 
     print_grid(rows, '  ')
   end
 end
 
-def glob_list(options)
+def glob_pathnames(options)
   flags = options['a'] ? File::FNM_DOTMATCH : 0
   pathnames = Pathname.glob('*', flags).sort
   options['r'] ? pathnames.reverse : pathnames
 end
 
-def build_file_entries(file_list)
-  file_list.map do |file|
+def build_file_details(pathnames)
+  pathnames.map do |pathname|
     {
-      type_and_permission: entry_type(file) + change_mode_to_permission(file.stat.mode),
-      nlink: file.stat.nlink,
-      owner_name: Etc.getpwuid(file.stat.uid).name,
-      group_name: Etc.getgrgid(file.stat.gid).name,
-      size: file.size,
-      modification_time: file.mtime.strftime('%b %d %H:%M'),
-      file_name: file.basename
+      type_and_permission: entry_type(pathname) + change_mode_to_permission(pathname.stat.mode),
+      nlink: pathname.stat.nlink,
+      owner_name: Etc.getpwuid(pathname.stat.uid).name,
+      group_name: Etc.getgrgid(pathname.stat.gid).name,
+      size: pathname.size,
+      modification_time: pathname.mtime.strftime('%b %d %H:%M'),
+      pathname_name: pathname.basename
     }
   end
 end
 
-def format_entries(entries)
+def format_file_details(file_details)
   widths = Hash.new(0)
-  entries.each do |details|
-    details.each { |key, value| widths[key] = [widths[key], value.to_s.length].max }
+  file_details.each do |file_detail|
+    file_detail.each { |key, value| widths[key] = [widths[key], value.to_s.length].max }
   end
   rjust_symbols = %i[nlink size]
-  entries.map do |details|
-    details.map do |key, value|
+  file_details.map do |file_detail|
+    file_detail.map do |key, value|
       rjust_symbols.include?(key) ? value.to_s.rjust(widths[key]) : value.to_s.ljust(widths[key])
     end
   end
 end
 
-def count_total_blocks(entries)
-  entries.sum do |item_details|
-    unit_count = item_details[:size].ceildiv(BLOCK_SIZE)
+def count_total_blocks(file_details)
+  file_details.sum do |file_detail|
+    unit_count = file_detail[:size].ceildiv(BLOCK_SIZE)
     unit_count * KB_PER_BLOCK
   end
 end
