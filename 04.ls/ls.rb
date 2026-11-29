@@ -10,7 +10,7 @@ BYTE_ARRAY = 4
 BLOCK_SIZE = 4096
 KB_PER_BLOCK = 4
 
-AUTHORITY = {
+PERMISSION = {
   '000' => '---',
   '001' => '--x',
   '010' => '-w-',
@@ -22,66 +22,65 @@ AUTHORITY = {
 }.freeze
 
 def main
-  options = parse_options
+  options = ARGV.getopts('a', 'r', 'l')
+  pathnames = glob_pathnames(options)
 
-  rows =
-    if options[:l]
-      entries = extract_file_entries
-      total_blocks = count_total_blocks(entries)
-      puts "total #{total_blocks}"
+  if options['l']
+    file_details = build_file_details(pathnames)
+    total_blocks = count_total_blocks(file_details)
+    puts "total #{total_blocks}"
 
-      format_entry(entries)
-    else
-      items = Dir.glob('*').sort
-      build_horizontal_rows(items).transpose
-    end
-  print_grid(rows)
+    print_grid(format_file_details(file_details), ' ')
+  else
+    entries = pathnames.map { |pathname| pathname.basename.to_s }
+    rows = build_horizontal_rows(entries).transpose
+
+    print_grid(rows, '  ')
+  end
 end
 
-def parse_options
-  options = {}
-  opt = OptionParser.new
-  opt.on('-l') { |v| options[:l] = v }
-  opt.parse!(ARGV)
-  options
+def glob_pathnames(options)
+  flags = options['a'] ? File::FNM_DOTMATCH : 0
+  pathnames = Pathname.glob('*', flags).sort
+  options['r'] ? pathnames.reverse : pathnames
 end
 
-def extract_file_entries
-  Pathname.glob('*').map do |pathname|
+def build_file_details(pathnames)
+  pathnames.map do |pathname|
     {
-      type_and_authority: entry_type(pathname) + change_mode_to_permission(pathname.stat.mode),
+      type_and_permission: entry_type(pathname) + change_mode_to_permission(pathname.stat.mode),
       nlink: pathname.stat.nlink,
       owner_name: Etc.getpwuid(pathname.stat.uid).name,
       group_name: Etc.getgrgid(pathname.stat.gid).name,
       size: pathname.size,
       modification_time: pathname.mtime.strftime('%b %d %H:%M'),
-      file_name: pathname.basename
+      pathname_name: pathname.basename
     }
   end
 end
 
-def format_entry(entries)
+def format_file_details(file_details)
   widths = Hash.new(0)
-  entries.each do |details|
-    details.each { |key, value| widths[key] = [widths[key], value.to_s.length].max }
+  file_details.each do |file_detail|
+    file_detail.each { |key, value| widths[key] = [widths[key], value.to_s.length].max }
   end
   rjust_symbols = %i[nlink size]
-  entries.map do |details|
-    details.map do |key, value|
+  file_details.map do |file_detail|
+    file_detail.map do |key, value|
       rjust_symbols.include?(key) ? value.to_s.rjust(widths[key]) : value.to_s.ljust(widths[key])
     end
   end
 end
 
-def count_total_blocks(entries)
-  entries.sum do |item_details|
-    unit_count = item_details[:size].ceildiv(BLOCK_SIZE)
+def count_total_blocks(file_details)
+  file_details.sum do |file_detail|
+    unit_count = file_detail[:size].ceildiv(BLOCK_SIZE)
     unit_count * KB_PER_BLOCK
   end
 end
 
 def change_mode_to_permission(mode)
-  mode.to_s(2)[-9..].gsub(/.{1,3}/, AUTHORITY)
+  mode.to_s(2)[-9..].gsub(/.{1,3}/, PERMISSION)
 end
 
 def entry_type(entry)
@@ -94,12 +93,12 @@ def entry_type(entry)
   end
 end
 
-def build_horizontal_rows(items)
-  items += [nil] while items.count % COLUMN_SIZE != 0
+def build_horizontal_rows(entries)
+  entries += [nil] while entries.count % COLUMN_SIZE != 0
 
-  row_size = items.count / COLUMN_SIZE
+  row_size = entries.count / COLUMN_SIZE
 
-  items.each_slice(row_size).filter_map do |row|
+  entries.each_slice(row_size).filter_map do |row|
     next if row.all?(&:nil?)
 
     width = row.compact.max_by(&:length).length
@@ -107,9 +106,9 @@ def build_horizontal_rows(items)
   end
 end
 
-def print_grid(rows)
+def print_grid(rows, separator)
   rows.each do |row|
-    puts row.compact.join(' ')
+    puts row.compact.join(separator)
   end
 end
 
